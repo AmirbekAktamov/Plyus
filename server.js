@@ -139,6 +139,16 @@ io.on('connection', socket => {
     cb({ ok: 1, pid, name: p.name }); pub(g);
   });
 
+  socket.on('player:leave', cb => {
+    const g = G(), pid = socket.data.pid, p = g && g.players[pid];
+    if (p) {
+      if (g.state === 'waiting') { delete g.scores[p.name]; delete g.players[pid]; }
+      else { p.online = false; p.sid = null; }
+      socket.data.pid = null; socket.leave(g.code); pub(g);
+    }
+    if (typeof cb === 'function') cb({ ok: 1 });
+  });
+
   // Atomic: Node finishes this handler before handling the next event.
   socket.on('player:buzz', () => {
     const g = G(); if (!g) return;
