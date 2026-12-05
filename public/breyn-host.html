@@ -1,0 +1,146 @@
+<!DOCTYPE html><html lang="uz"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="icon.svg"><meta name="theme-color" content="#070b1f"><link rel="stylesheet" href="style.css"><link rel="stylesheet" href="breyn.css">
+<title>PLYUS — Breyn-ring boshlovchi</title>
+<style>
+#wiz,#app{max-width:960px;margin:0 auto;padding:12px;display:flex;flex-direction:column;gap:12px}
+label{display:flex;flex-direction:column;gap:4px;font-size:14px;color:var(--mut)}label input,label select{color:var(--txt)}
+label.chk{flex-direction:row;align-items:center}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
+.timer{--ts:72px}#status{text-align:center;font-size:24px;font-weight:900;min-height:34px}
+.acts{display:grid;grid-template-columns:1fr 1fr;gap:8px}.acts .btn{padding:18px 8px;font-size:19px}#time{grid-column:1/-1;font-size:34px}
+#qtext{font-size:22px;line-height:1.4;white-space:pre-wrap;max-height:40vh;overflow:auto}summary{cursor:pointer;font-weight:800}
+</style></head><body>
+<div id="wiz" hidden>
+ <h1><span class="gold">PLYUS</span> · Breyn-ring</h1>
+ <div class="card grid">
+  <label>O‘yin nomi<input id="gn" value="Breyn-ring" maxlength="60"></label>
+  <label>Jamoalar soni<select id="tc"><option value="2">2 (qizil, yashil)</option><option value="3">3 (qizil, yashil, ko‘k)</option></select></label>
+  <label>1-jamoa nomi<input id="n0" placeholder="Qizil jamoa" maxlength="24"></label>
+  <label>2-jamoa nomi<input id="n1" placeholder="Yashil jamoa" maxlength="24"></label>
+  <label>3-jamoa nomi<input id="n2" placeholder="Ko‘k jamoa" maxlength="24"></label></div>
+ <div class="card grid" id="wset"></div>
+ <button class="btn gold" id="create">XONA YARATISH</button><a href="host.html" class="mut">← Boshqa formatlar</a></div>
+<div id="app" hidden>
+ <div class="row"><b class="grow">Xona <span class="gold" id="rc"></span> · <span id="qn"></span></b><a class="btn mini" id="proj" target="_blank" style="text-decoration:none;color:inherit">Proyektor ekrani</a></div>
+ <div class="card" id="lobby" style="text-align:center"><div class="gold" id="big" style="font-size:48px;letter-spacing:.2em"></div><div class="mut" id="url"></div>
+  <img id="qr" alt="QR kod" style="width:170px;background:#fff;border-radius:8px;margin:8px"><div><button class="btn gold" data-e="host:start">▶ O‘YINNI BOSHLASH</button></div></div>
+ <div class="scores" id="scores"></div>
+ <div class="row" id="adj"></div>
+ <div class="timer" id="timer"></div><div id="status"></div>
+ <div class="acts"><button class="btn gold" id="time" data-e="host:time">⏱ VAQT!</button>
+  <button class="btn ok" id="yes">✔ TO‘G‘RI</button><button class="btn bad" id="no">✘ NOTO‘G‘RI</button>
+  <button class="btn blue" id="next" data-e="host:next">KEYINGI SAVOL ▶</button><button class="btn" id="undo" data-e="host:undo">↶ Bekor qilish</button>
+  <button class="btn" id="replay" data-e="host:replay">Savolni qayta</button><button class="btn" id="end">O‘yinni yakunlash</button></div>
+ <details class="card"><summary>📂 Savol oynasi (ixtiyoriy — qog‘ozdan o‘qisangiz ochmang)</summary>
+  <div style="margin-top:10px;display:flex;flex-direction:column;gap:10px"><input type="file" id="file" accept=".txt,.pdf">
+  <div class="mut" id="finfo">Format: “1. Savol matni”, keyingi qatorda “Javob: …”</div><div id="qtext"></div>
+  <button class="btn mini" id="ansb">Javobni ko‘rsat</button><div class="gold" id="ans"></div></div></details>
+ <details class="card" open><summary>Umumiy natija</summary><div id="hist" style="margin-top:8px;overflow-x:auto"></div></details>
+ <details class="card" open><summary>O‘yinchilar</summary><div id="pl" style="margin-top:8px;overflow-x:auto"></div></details>
+ <details class="card"><summary>Sozlamalar</summary><div class="grid" id="set" style="margin-top:8px"></div>
+  <label class="chk" style="margin-top:10px"><input type="checkbox" id="snd" checked> Ovoz (shu qurilmada)</label></details>
+ <button class="btn mini bad" id="fresh">Yangi o‘yin</button></div>
+<script src="/socket.io/socket.io.js"></script><script src="breyn-common.js"></script>
+<script>
+const socket = io('/breyn'); let S = null, H = null, players = [], Q = store.get('bz-qs') || [], showAns = false;
+const FIELDS = [
+  ['thinkSec', 'O‘ylash vaqti', [[20, '20 soniya'], [30, '30 soniya'], [60, '60 soniya']], 20],
+  ['afterWrong', 'Xato javobdan keyin', [['new', 'Yangi vaqt beriladi'], ['rest', 'Qolgan vaqt']], 'new'],
+  ['retrySec', 'Xatodan keyingi yangi vaqt', [[10, '10 soniya'], [20, '20 soniya'], [60, '60 soniya']], 20],
+  ['target', 'G‘alaba (ochko)', [[3, '3 ochkogacha'], [5, '5 ochkogacha'], [7, '7 ochkogacha'], [0, 'Chegarasiz']], 5],
+  ['limit', 'Savollar soni', [[0, 'Chegarasiz'], [5, '5'], [10, '10'], [15, '15']], 0],
+  ['accumulate', 'Topilmagan ochko to‘plansin', null, true],
+  ['captainOnly', 'Faqat sardor bosadi', null, true],
+];
+const form = p => FIELDS.map(([k, label, opts, d]) => opts
+  ? `<label>${label}<select id="${p}${k}">${opts.map(([v, t]) => `<option value="${v}" ${v === d ? 'selected' : ''}>${t}</option>`).join('')}</select></label>`
+  : `<label class="chk"><input type="checkbox" id="${p}${k}" ${d ? 'checked' : ''}> ${label}</label>`).join('');
+const read = p => Object.fromEntries(FIELDS.map(([k, , o]) => [k, o ? (k === 'afterWrong' ? $(p + k).value : +$(p + k).value) : $(p + k).checked]));
+$('wset').innerHTML = form('w_'); $('set').innerHTML = form('s_');
+$('set').onchange = () => socket.emit('host:settings', read('s_'));
+
+function open_(h) {
+  H = h; store.set('bz-host', h); $('wiz').hidden = true; $('app').hidden = false;
+  $('proj').href = 'breyn-display.html?code=' + h.code;
+  $('big').textContent = h.code; $('url').textContent = location.origin + '/b/' + h.code; $('qr').src = '/breyn-qr/' + h.code;
+}
+const wizard = () => { store.del('bz-host'); $('app').hidden = true; $('wiz').hidden = false; };
+socket.on('connect', () => {
+  const h = H || store.get('bz-host'); if (!h) return wizard();
+  socket.emit('host:resume', h, r => {
+    if (!r.error) return open_(h);
+    const b = store.get('bz-snap'); if (b?.snap.code !== h.code) return wizard();
+    socket.emit('host:restore', { ...h, snap: b.snap, players: b.players }, x => x.error ? wizard() : open_(h));
+  });
+});
+$('create').onclick = () => {
+  audio();
+  socket.emit('host:create', { name: $('gn').value, teamCount: +$('tc').value, teamNames: [0, 1, 2].map(i => $('n' + i).value), settings: read('w_') }, open_);
+};
+const keep = () => S && store.set('bz-snap', { snap: S, players });
+socket.on('secret', p => { players = p; keep(); });
+socket.on('state', s => {
+  offset = s.now - Date.now(); const prev = S; S = s; keep();
+  if ($('snd').checked) soundFor(prev, s);
+  draw();
+});
+document.addEventListener('click', e => { const b = e.target.closest('[data-e]'); if (b) socket.emit(b.dataset.e); });
+$('yes').onclick = () => socket.emit('host:judge', { ok: true });
+$('no').onclick = () => socket.emit('host:judge', { ok: false });
+$('end').onclick = () => confirm('O‘yin yakunlansinmi?') && socket.emit('host:end');
+$('fresh').onclick = () => { if (confirm('Yangi o‘yin boshlansinmi?')) { store.del('bz-host'); location.reload(); } };
+$('adj').onclick = e => { const b = e.target.closest('[data-t]'); if (b) socket.emit('host:adjust', { team: b.dataset.t, delta: +b.dataset.d }); };
+$('pl').onclick = e => {
+  const b = e.target.closest('[data-u]'); if (!b) return;
+  if (b.dataset.a === 'kick' && !confirm('Chiqarilsinmi?')) return;
+  socket.emit('host:' + b.dataset.a, { uid: b.dataset.u });
+};
+function draw() {
+  const s = S, st = s.state;
+  $('rc').textContent = s.code; $('qn').textContent = st === 'waiting' ? s.gname : 'Savol ' + s.q + ' · ' + s.value + ' ochko';
+  $('lobby').hidden = st !== 'waiting';
+  $('scores').innerHTML = scoreCards(s);
+  $('adj').innerHTML = s.teams.map(t => `<div class="grow" style="text-align:center"><button class="btn mini" data-t="${t.id}" data-d="-1">−1</button> <button class="btn mini" data-t="${t.id}" data-d="1">+1</button></div>`).join('');
+  $('status').textContent = statusText(s);
+  $('time').disabled = st !== 'reading'; $('yes').disabled = $('no').disabled = st !== 'buzzed';
+  $('next').disabled = st === 'waiting' || st === 'ended'; $('undo').disabled = !s.canUndo;
+  $('replay').disabled = !['reading', 'running', 'buzzed'].includes(st); $('end').disabled = st === 'ended';
+  $('hist').innerHTML = historyTable(s);
+  $('pl').innerHTML = '<table>' + (s.players.map(p => `<tr><td>${p.online ? '🟢' : '⚪'} ${esc(p.name)}${p.captain ? ' ⭐' : ''}</td><td>${esc(teamOf(s, p.team).name)}</td><td class="mut">${p.ping || '—'} ms</td><td>${p.captain ? '' : `<button class="btn mini" data-a="captain" data-u="${esc(p.id)}">Sardor qilish</button> `}<button class="btn mini" data-a="kick" data-u="${esc(p.id)}">Chiqarish</button></td></tr>`).join('') || '<tr><td class="mut">Hali hech kim kirmadi</td></tr>') + '</table>';
+  for (const [k, , o] of FIELDS) { const el = $('s_' + k); if (document.activeElement !== el) o ? el.value = s.settings[k] : el.checked = s.settings[k]; }
+  drawQ();
+}
+// ---- ixtiyoriy savol fayli (faqat shu brauzerda o'qiladi)
+function parse(raw) {
+  const out = []; let cur = null, field = 'text', m;
+  for (let line of raw.replace(/\r/g, '').replace(/[ \t]*(Javob)\s*[:：]/gi, '\n$1:').split('\n')) {
+    line = line.trim(); if (!line) continue;
+    if ((m = line.match(/^(\d{1,3})\s*(?:[.)]|-\s*savol\s*[:.]?)\s*(.*)$/i)) && +m[1] === out.length + 1) { cur = { text: m[2], answer: '' }; out.push(cur); field = 'text'; }
+    else if (cur && (m = line.match(/^Javob\s*:\s*(.*)$/i))) { cur.answer = m[1]; field = 'answer'; }
+    else if (cur) cur[field] += (cur[field] ? ' ' : '') + line;
+  }
+  return out;
+}
+async function pdfText(f) {
+  if (!window.pdfjsLib) await new Promise((ok, no) => { const s = document.createElement('script'); s.src = '/pdfjs/pdf.min.js'; s.onload = ok; s.onerror = no; document.head.appendChild(s); });
+  pdfjsLib.GlobalWorkerOptions.workerSrc = '/pdfjs/pdf.worker.min.js';
+  const doc = await pdfjsLib.getDocument({ data: await f.arrayBuffer() }).promise; let t = '';
+  for (let i = 1; i <= doc.numPages; i++) { for (const it of (await (await doc.getPage(i)).getTextContent()).items) t += it.str + (it.hasEOL ? '\n' : ''); t += '\n'; }
+  return t;
+}
+$('file').onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  try { const q = parse(/\.pdf$/i.test(f.name) ? await pdfText(f) : await f.text());
+    if (!q.length) return $('finfo').textContent = 'Savol topilmadi. Format: “1. Savol”, “Javob: …”';
+    Q = q; store.set('bz-qs', Q); $('finfo').textContent = Q.length + ' ta savol yuklandi'; drawQ();
+  } catch (x) { $('finfo').textContent = 'Faylni o‘qib bo‘lmadi'; }
+};
+let shown = 0;
+function drawQ() {
+  if (!S) return; if (shown !== S.q) { shown = S.q; showAns = false; }
+  const it = Q[S.q - 1];
+  $('qtext').textContent = it ? S.q + '. ' + it.text : '';
+  $('ans').textContent = showAns && it ? it.answer || '—' : '';
+  $('ansb').textContent = showAns ? 'Javobni yashir' : 'Javobni ko‘rsat'; $('ansb').hidden = !it;
+}
+$('ansb').onclick = () => { showAns = !showAns; drawQ(); };
+setInterval(() => drawTimer($('timer'), S, 'digital', $('snd').checked), 100);
+</script></body></html>

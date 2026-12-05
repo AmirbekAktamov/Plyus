@@ -1,0 +1,22 @@
+<!DOCTYPE html><html lang="uz"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="icon.svg"><meta name="theme-color" content="#070b1f"><link rel="stylesheet" href="style.css"><link rel="stylesheet" href="breyn.css">
+<title>PLYUS — Breyn-ring ekran</title>
+<style>
+body{display:flex;flex-direction:column;gap:2vh;padding:2vh 2vw;min-height:100dvh;height:auto}
+.timer{--ts:17vh}.score b{font-size:20vh}.score span{font-size:3.5vw}.score small{font-size:2vw}
+#status{text-align:center;font-size:4vw;font-weight:900;min-height:1.3em}#hist{font-size:2vw}
+</style></head><body>
+<div class="row" style="justify-content:space-between;font-size:3vw"><b class="gold">PLYUS · Breyn-ring</b><span id="qn"></span><span>Xona <b class="gold" id="rc"></b></span></div>
+<div class="timer" id="timer"></div><div id="status"></div><div class="scores" id="scores"></div><div class="card" id="hist"></div>
+<button class="btn mini" id="snd" style="align-self:center">🔊 Ovozni yoqish</button>
+<script src="/socket.io/socket.io.js"></script><script src="breyn-common.js"></script>
+<script>
+const socket = io('/breyn'), code = new URLSearchParams(location.search).get('code') || prompt('Xona kodi'); let S = null, sound = false;
+$('snd').onclick = () => { audio(); sound = true; SFX.start(); $('snd').hidden = true; };
+socket.on('connect', () => socket.emit('watch', { code }, r => { if (r.error) $('status').textContent = r.error; }));
+socket.on('state', s => {
+  offset = s.now - Date.now(); if (sound) soundFor(S, s); S = s;
+  $('rc').textContent = s.code; $('qn').textContent = s.state === 'waiting' ? s.gname : 'Savol ' + s.q + ' · ' + s.value + ' ochko';
+  $('status').textContent = statusText(s); $('scores').innerHTML = scoreCards(s); $('hist').innerHTML = historyTable(s);
+});
+setInterval(() => drawTimer($('timer'), S, 'ring', sound), 100);
+</script></body></html>

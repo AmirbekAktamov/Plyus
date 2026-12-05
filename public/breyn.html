@@ -1,0 +1,92 @@
+<!DOCTYPE html><html lang="uz"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="icon.svg"><meta name="theme-color" content="#070b1f"><link rel="stylesheet" href="style.css"><link rel="stylesheet" href="breyn.css">
+<title>PILUS — Breyn-ring</title>
+<style>
+#join,#game{max-width:520px;margin:0 auto;padding:12px;display:flex;flex-direction:column;gap:10px;min-height:100dvh}
+#join{justify-content:center}.team{background:var(--tc);color:var(--tt);border-color:var(--tc);opacity:.45}.team.sel{opacity:1;outline:4px solid var(--gold)}
+#buzz{width:min(66vw,36dvh,300px);aspect-ratio:1;margin:4px auto;border-radius:50%;border:10px solid #ffffff30;background:var(--tc);color:var(--tt);font-size:clamp(30px,11vw,52px);font-weight:900;touch-action:manipulation;-webkit-tap-highlight-color:transparent;flex:none}
+#buzz:disabled{filter:grayscale(.8) brightness(.55)}#buzz:not(:disabled):active{transform:scale(.95)}
+#status{text-align:center;font-weight:800;font-size:19px;min-height:48px}
+</style></head><body>
+<div id="join"><h1 class="gold" style="text-align:center">PILUS · Breyn-ring</h1>
+ <input id="code" placeholder="XONA KODI" maxlength="6" autocomplete="off" style="text-transform:uppercase;text-align:center;font-size:26px;letter-spacing:.25em">
+ <input id="name" placeholder="Ism va familiya" maxlength="24">
+ <div class="mut">Jamoangizni tanlang:</div><div class="row" id="teams"></div>
+ <button class="btn gold" id="go">KIRISH</button><div id="err" style="color:var(--red)"></div><a href="/" class="mut">← Bosh sahifa</a></div>
+<div id="game" hidden>
+ <div class="row"><b id="me" class="grow"></b><span class="mut" id="net"></span><button class="btn mini" id="exit">Chiqish</button></div>
+ <div class="row"><span class="grow" id="qn"></span><select id="kind" style="width:auto;padding:6px"><option value="digital">Raqamli</option><option value="ring">Aylana</option><option value="bar">Chiziq</option></select></div>
+ <div class="timer" id="timer"></div><div id="status"></div>
+ <button id="buzz" disabled>PILUS</button>
+ <div class="scores" id="scores"></div><div class="card" id="hist"></div></div>
+<script src="/socket.io/socket.io.js"></script><script src="breyn-common.js"></script>
+<script>
+const socket = io('/breyn'); let S = null, me = null, team = null;
+const saved = store.get('bz-player');
+$('code').value = (new URLSearchParams(location.search).get('code') || saved?.code || '').toUpperCase();
+$('name').value = new URLSearchParams(location.search).get('name') || saved?.name || '';
+$('kind').value = store.get('bz-timer') || 'digital'; $('kind').onchange = e => store.set('bz-timer', e.target.value);
+
+function lookup() {
+  const code = $('code').value.trim().toUpperCase(); $('err').textContent = '';
+  if (code.length !== 6) { $('teams').innerHTML = ''; return; }
+  socket.emit('watch', { code }, r => {
+    if (r.error) { $('teams').innerHTML = ''; $('err').textContent = r.error; return; }
+    $('teams').innerHTML = r.teams.map(t => `<button class="btn grow team ${t.id} ${team === t.id ? 'sel' : ''}" data-t="${t.id}">${esc(t.name)}</button>`).join('');
+  });
+}
+$('code').oninput = lookup;
+$('teams').onclick = e => { const b = e.target.closest('[data-t]'); if (!b) return; team = b.dataset.t; for (const x of $('teams').children) x.classList.toggle('sel', x === b); };
+
+const wake = () => { try { navigator.wakeLock?.request('screen').catch(() => {}); } catch (e) {} };
+document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && me && wake());
+function join(auto) {
+  const code = $('code').value.trim().toUpperCase(), old = me || saved;
+  socket.emit('player:join', { code, name: auto ? old.name : $('name').value, team: auto ? old.team : team, pid: old?.code === code ? old.pid : null }, r => {
+    if (r.error) { if (!auto) $('err').textContent = r.error; else { me = null; $('join').hidden = false; $('game').hidden = true; lookup(); } return; }
+    me = r; store.set('bz-player', r); $('join').hidden = true; $('game').hidden = false; draw();
+  });
+}
+$('go').onclick = () => { audio(); wake(); join(false); };
+socket.on('connect', () => {
+  const old = me || saved;
+  if (old?.pid && old.code === $('code').value) join(true); else lookup();
+});
+const home = () => { store.del('bz-player'); location.href = '/'; };
+$('exit').onclick = () => { if (!confirm('O‘yindan chiqasizmi?')) return; socket.emit('player:leave', {}, home); setTimeout(home, 1500); };
+socket.on('kicked', () => { store.del('bz-player'); location.href = '/breyn.html'; });
+
+$('buzz').addEventListener('pointerdown', e => {
+  e.preventDefault(); if ($('buzz').disabled) return;
+  vibrate(200); socket.emit('buzz');
+});
+socket.on('state', s => {
+  offset = s.now - Date.now(); const prev = S; S = s; if (!me) return;
+  const ev = soundFor(prev, s);
+  if (ev === 'start') { vibrate([250, 100, 250]); flashScreen(); }
+  const mine = (s.winner?.team || s.flash?.team) === me.team;
+  if (mine && (ev === 'buzz' || ev === 'falstart')) { vibrate([400, 100, 400]); flashScreen(); }
+  draw();
+});
+function draw() {
+  const s = S; if (!s || !me) return;
+  const p = s.players.find(x => x.id === me.uid), t = teamOf(s, me.team), lock = s.locked[me.team];
+  const allowed = p && (p.captain || !s.settings.captainOnly);
+  $('me').textContent = me.name + ' · ' + t.name + (p?.captain ? ' (sardor)' : '');
+  $('qn').textContent = s.state === 'waiting' ? s.gname : 'Savol ' + s.q + ' · ' + s.value + ' ochko';
+  // Savol o'qilayotganda ham bosish mumkin — bu falstart bo'ladi
+  $('buzz').className = me.team;
+  $('buzz').disabled = !(allowed && !lock && (s.state === 'running' || s.state === 'reading'));
+  let text = statusText(s);
+  if (!allowed) text += ' · tugmani sardor bosadi';
+  else if (s.state === 'reading' && !lock) text = '📖 Kuting! “VAQT”dan oldin bosmang';
+  else if (lock && s.state !== 'done' && s.state !== 'ended') text = lock === 'falstart' ? '🚫 Falstart! Bu savolda javob bera olmaysiz' : '⛔ Bu savolda javob berib bo‘ldingiz';
+  $('status').textContent = text;
+  $('scores').innerHTML = scoreCards(s); $('hist').innerHTML = historyTable(s);
+}
+setInterval(() => drawTimer($('timer'), S, $('kind').value, true), 100);
+setInterval(() => {
+  const t = Date.now();
+  socket.emit('latency', {}, () => { const ms = Date.now() - t; $('net').textContent = '● ' + ms + ' ms'; socket.emit('ping:report', { ms }); });
+}, 4000);
+socket.on('disconnect', () => $('net').textContent = '○ uzilgan');
+</script></body></html>

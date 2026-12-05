@@ -33,7 +33,7 @@ $('code').value=(qc||saved?.code||'').toUpperCase();$('name').value=saved?.name|
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function join(auto){const c=$('code').value.trim().toUpperCase();
  socket.emit('player:join',{code:c,name:$('name').value,pid:(me&&me.pid)||(saved&&saved.code===c?saved.pid:null)},r=>{
-  if(r.error){if(!auto)$('err').textContent=r.error;return}
+  if(r.error){if(!auto){$('err').textContent=r.error;fetch('/breyn-exists/'+encodeURIComponent(c)).then(x=>x.json()).then(x=>{if(x.ok)location.href='breyn.html?code='+encodeURIComponent(c)+'&name='+encodeURIComponent($('name').value)})}return}
   me=r;localStorage.setItem('zk-player',JSON.stringify({...r,code:c}));$('join').style.display='none';$('me').textContent=r.name;draw()})}
 const wl=()=>{try{navigator.wakeLock&&navigator.wakeLock.request('screen').catch(()=>{})}catch(e){}};document.addEventListener('visibilitychange',()=>document.visibilityState==='visible'&&me&&wl());
 $('go').onclick=()=>{wl();ctx=ctx||new (window.AudioContext||window.webkitAudioContext)();join(false)};
