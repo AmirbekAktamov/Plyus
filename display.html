@@ -1,0 +1,15 @@
+<!DOCTYPE html><html lang="uz"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>PLYUS</title>
+<link rel="stylesheet" href="style.css">
+<style>body{display:flex;flex-direction:column;padding:2vw;gap:2vw;overflow:hidden}#main{flex:1;display:grid;grid-template-columns:1.2fr 1fr;gap:2vw;min-height:0}
+#stage{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:2vw}#board div{display:flex;justify-content:space-between;font-size:2.6vw;padding:.9vw 1.4vw;border-bottom:1px solid var(--line)}#board div:first-child{color:var(--gold)}</style></head><body>
+<div class="row" style="justify-content:space-between"><div style="font-size:5vw;font-weight:900;letter-spacing:.2em;color:var(--gold)">PLYUS</div><div style="font-size:3.2vw">Xona <b class="gold" id="p"></b></div></div>
+<div id="main"><div class="card" id="stage"><div id="qn" style="font-size:3vw" class="mut"></div><div id="cd" style="font-size:14vw;font-weight:900"></div><div id="big" style="font-size:5vw;font-weight:900"></div></div><div class="card" id="board"></div></div>
+<script src="/socket.io/socket.io.js"></script><script>
+const $=id=>document.getElementById(id),socket=io(),code=new URLSearchParams(location.search).get('code')||prompt('Xona kodi');let S,off=0;
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+socket.on('connect',()=>socket.emit('display:join',{code},r=>r.error&&alert(r.error)));
+socket.on('state',s=>{S=s;off=s.now-Date.now();$('p').textContent=s.code;$('qn').textContent=s.state==='waiting'?s.gname:'Savol '+s.q+' · '+s.value+' ball';
+ const f=s.flash;$('big').textContent=s.state==='buzzed'&&s.winner?'⚡ '+s.winner.name:s.state==='waiting'?'Qatnashchilar: '+s.players.length:s.state==='ended'?'🏁 O‘yin tugadi':(s.state==='done'||s.state==='reading'||s.state==='timer')&&f?(f.none?'Hech kim javob bermadi':(f.correct?'✔ ':'✘ ')+f.name+' '+(f.delta>0?'+':'')+f.delta):'';
+ $('board').innerHTML=Object.entries(s.scores).sort((a,b)=>b[1].pts-a[1].pts).map(([n,v])=>`<div><span>${esc(n)}</span><b>${v.pts}</b></div>`).join('')});
+setInterval(()=>{$('cd').textContent=S&&S.state==='timer'?Math.max(0,Math.ceil((S.deadline-(Date.now()+off))/1000)):''},150);
+</script></body></html>

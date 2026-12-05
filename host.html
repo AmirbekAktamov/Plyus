@@ -1,0 +1,110 @@
+<!DOCTYPE html><html lang="uz"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>PLYUS — Boshlovchi</title><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.svg"><meta name="theme-color" content="#070b1f">
+<link rel="stylesheet" href="style.css">
+<style>
+#wiz{max-width:720px;margin:0 auto;padding:16px;display:flex;flex-direction:column;gap:14px}
+.fgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
+#app{height:100dvh;display:flex;flex-direction:column}
+#top{height:50dvh;display:flex;flex-direction:column;border-bottom:2px solid var(--line);background:#0b1230}
+.bar{display:flex;gap:6px;align-items:center;padding:6px 10px}
+#qbox{flex:1;overflow:auto;padding:6px 14px;font-size:clamp(16px,3.6vh,32px);line-height:1.35}
+#bot{height:50dvh;overflow:auto;padding:8px 10px}
+#cd{font-size:34px;font-weight:900;min-width:70px}
+.acts{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:8px 0}.acts .btn{padding:14px 6px;font-size:15px}
+.tabs{display:flex;gap:6px;margin:6px 0}.set{display:grid;grid-template-columns:1fr 90px;gap:8px;align-items:center}
+</style></head><body>
+<div id="wiz" hidden>
+ <h1><span class="gold">PLYUS</span> · O‘yin yaratish</h1>
+ <div class="card"><h3>1. Musobaqa turi</h3><div class="fgrid" style="margin-top:8px">
+  <div class="card fmt sel">Tezkor o‘yin</div><div class="card fmt off">Turnir <span class="mut">(tez kunda)</span></div></div></div>
+ <div class="card"><h3>2. O‘yin formati</h3><div class="fgrid" style="margin-top:8px">
+  <div class="card fmt sel"><b>Shaxsiy o‘yin</b><div class="mut">Yakkama-yakka Svoya igra</div></div>
+  <div class="card fmt off"><b>Zakovat</b><div class="mut">Jamoaviy, yozma javob · tez kunda</div></div>
+  <div class="card fmt off"><b>Breyn-ring</b><div class="mut">Jamoaviy tugma · tez kunda</div></div>
+  <div class="card fmt off"><b>Erudit-kvartet</b><div class="mut">4 kishilik jamoa · tez kunda</div></div>
+  <div class="card fmt off"><b>Zakovat Quiz</b><div class="mut">tez kunda</div></div>
+  <div class="card fmt off"><b>Maxsus o‘yin</b><div class="mut">tez kunda</div></div></div></div>
+ <div class="card"><h3>3. Sozlamalar</h3><div style="display:grid;gap:8px;margin-top:8px">
+  <input id="gn" placeholder="O‘yin nomi" value="Shaxsiy o‘yin">
+  <select id="ps"><option value="official">Rasmiy qoidalar (7 s / 5 s / 3 s, 3 urinish)</option><option value="simple">Oddiy (10 s taymer)</option></select>
+  <button class="btn gold" id="create">XONA YARATISH</button></div></div></div>
+<div id="app" hidden>
+ <div id="top"><div class="bar"><span id="topic" class="mut grow"></span>
+  <button id="val" class="btn gold mini" style="font-size:20px" onclick="E('host:value')">10</button><span id="qi"></span>
+  <button class="btn mini" onclick="E('host:prev')">◀</button><button class="btn mini" onclick="E('host:next')">▶</button>
+  <label class="btn mini">📂<input type="file" id="file" hidden multiple accept=".pdf,.txt,.md,image/*"></label></div>
+  <div id="qbox"></div>
+  <div class="bar"><button class="btn mini" id="ansb">Javobni ko‘rsat</button><span id="ans" class="gold"></span></div></div>
+ <div id="bot">
+  <div class="row"><span id="st" class="pill"></span><span class="mut">Xona <b class="gold" id="rc"></b></span><span id="cd" class="gold"></span><span class="grow"></span><span id="win" style="font-weight:800"></span></div>
+  <div id="waitp" class="card" hidden style="margin:8px 0;text-align:center"><div class="mut">Qatnashchilar shu kod bilan kiradi</div>
+   <div style="font-size:48px;letter-spacing:.2em" class="gold" id="big"></div><div class="mut" id="url"></div>
+   <img id="qr" alt="" style="width:150px;background:#fff;border-radius:8px;margin:6px" onerror="this.hidden=true">
+   <div><button class="btn gold" onclick="E('host:start')">▶ O‘YINNI BOSHLASH</button></div></div>
+  <div class="acts"><button class="btn blue" id="tm" onclick="E('host:timer')">TAYMER</button>
+   <button class="btn ok" onclick="E('host:judge',true)">✔ TO‘G‘RI</button><button class="btn bad" onclick="E('host:judge',false)">✘ NOTO‘G‘RI</button>
+   <button class="btn gold" onclick="E('host:next')">KEYINGI ▶</button><button class="btn" id="undo" onclick="E('host:undo')">↶ Bekor</button><button class="btn" onclick="E('host:reset')">Savolni qayta</button></div>
+  <div class="tabs"><button class="btn mini" onclick="tab('score')">Natija</button><button class="btn mini" onclick="tab('pl')">O‘yinchilar</button><button class="btn mini" onclick="tab('set')">Sozlamalar</button><button class="btn mini" onclick="tab('his')">Tarix</button></div>
+  <div id="t_score"></div><div id="t_pl" hidden></div><div id="t_his" hidden></div>
+  <div id="t_set" hidden><div class="set" id="sf"></div><div class="row" style="margin-top:12px">
+   <a class="btn mini" id="exp" style="text-decoration:none" href="#">CSV yuklab olish</a>
+   <button class="btn mini" onclick="E('host:end')">O‘yinni yakunlash</button>
+   <button class="btn mini bad" onclick="confirm('Yangi o‘yin boshlansinmi?')&&(localStorage.removeItem('zk-host'),location.reload())">Yangi o‘yin</button>
+   <a class="btn mini" id="proj" style="text-decoration:none" target="_blank">Proyektor ekrani</a></div><div id="msg" class="mut" style="margin-top:8px"></div></div>
+ </div></div>
+<script src="parse.js"></script><script src="/socket.io/socket.io.js"></script>
+<script>
+const $=id=>document.getElementById(id),socket=io(),E=(e,d)=>socket.emit(e,d);
+let S=null,Q=JSON.parse(localStorage.getItem('zk-qs')||'[]'),off=0,ctx,lastSec=-1,showAns=false,rk='',NM=[],ver=0,H=null;
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const AC=()=>ctx=ctx||new (window.AudioContext||window.webkitAudioContext)();
+function beep(f,d){try{const c=AC(),o=c.createOscillator(),g=c.createGain();o.frequency.value=f;o.connect(g);g.connect(c.destination);g.gain.setValueAtTime(.35,c.currentTime);g.gain.exponentialRampToValueAtTime(.001,c.currentTime+d);o.start();o.stop(c.currentTime+d)}catch(e){}}
+document.addEventListener('click',()=>AC(),{once:true});
+function done(r){H=r;localStorage.setItem('zk-host',JSON.stringify(r));$('wiz').hidden=true;$('app').hidden=false;pushVals();
+ $('exp').href='/export/'+r.code+'?key='+r.hostKey;$('proj').href='display.html?code='+r.code}
+socket.on('connect',()=>{const sv=JSON.parse(localStorage.getItem('zk-host')||'null');
+ if(sv)socket.emit('host:resume',sv,r=>{if(!r.error)return done(sv);const sn=JSON.parse(localStorage.getItem('zk-snap')||'null');
+  if(sn&&sn.code===sv.code)socket.emit('host:restore',{code:sv.code,hostKey:sv.hostKey,snap:sn},x=>x.error?($('wiz').hidden=false,localStorage.removeItem('zk-host')):done(sv));else{$('wiz').hidden=false;localStorage.removeItem('zk-host')}});else $('wiz').hidden=false});
+$('create').onclick=()=>{AC();socket.emit('host:create',{format:'shaxsiy',name:$('gn').value,preset:$('ps').value},r=>r.error?alert(r.error):done(r))};
+function pushVals(){E('host:setValues',{values:Q.map(x=>x.value||null),total:Q.length})}
+// ---- files
+const loadPdf=()=>window.pdfjsLib?Promise.resolve():new Promise((ok,no)=>{const s=document.createElement('script');s.src='/pdfjs/pdf.min.js';s.onload=()=>{pdfjsLib.GlobalWorkerOptions.workerSrc='/pdfjs/pdf.worker.min.js';ok()};s.onerror=()=>no(new Error('pdf.js yuklanmadi'));document.head.appendChild(s)});
+async function fromPdf(f){await loadPdf();const doc=await pdfjsLib.getDocument({data:await f.arrayBuffer()}).promise;let t='';
+ for(let i=1;i<=doc.numPages;i++){const c=await(await doc.getPage(i)).getTextContent();for(const it of c.items)t+=it.str+(it.hasEOL?'\n':'');t+='\n'}
+ const qs=parseQs(t);return qs.length>=2?qs:Array.from({length:doc.numPages},(_,i)=>({pdf:doc,page:i+1,value:null}))}
+$('file').onchange=async e=>{const items=[];$('msg').textContent='Yuklanmoqda…';
+ try{for(const f of e.target.files){if(/\.pdf$/i.test(f.name))items.push(...await fromPdf(f));else if(f.type.startsWith('image/'))items.push({img:URL.createObjectURL(f),value:null});else items.push(...parseQs(await f.text()))}}
+ catch(x){alert('Xato: '+x.message)}
+ if(items.length){Q=items;localStorage.setItem('zk-qs',JSON.stringify(Q.filter(x=>x.text)));pushVals();ver++;rk='';draw();$('msg').textContent=Q.length+' ta savol/sahifa yuklandi'}
+ else $('msg').textContent='Savol topilmadi (format: "10. savol… Javob: …")'};
+$('ansb').onclick=()=>{showAns=!showAns;rk='';drawQ()};
+async function drawQ(){if(!S)return;const k=S.q+'|'+Q.length+'|'+showAns+'|'+ver;if(k===rk)return;rk=k;const it=Q[S.q-1],box=$('qbox');
+ $('qi').textContent=S.q+(Q.length?'/'+Q.length:'');$('topic').textContent=it?.topic||'';$('ansb').textContent=showAns?'Javobni yashir':'Javobni ko‘rsat';
+ $('ans').textContent=showAns&&it?.text?(it.answer||'—')+(it.accept?'  (qabul: '+it.accept+')':''):'';
+ if(!it)box.innerHTML='<span class="mut">Savollar yuklanmagan. 📂 orqali PDF, TXT yoki rasm tanlang. Faylsiz ham o‘ynash mumkin: ball 10→50 aylanadi.</span>';
+ else if(it.img)box.innerHTML='<img src="'+it.img+'" style="max-width:100%;max-height:100%">';
+ else if(it.pdf){const pg=await it.pdf.getPage(it.page),v0=pg.getViewport({scale:1}),sc=Math.max(1,box.clientWidth/v0.width)*Math.min(2,devicePixelRatio||1),c=document.createElement('canvas'),vp=pg.getViewport({scale:sc});
+  c.width=vp.width;c.height=vp.height;c.style.width='100%';await pg.render({canvasContext:c.getContext('2d'),viewport:vp}).promise;box.innerHTML='';box.appendChild(c)}
+ else box.textContent=it.text}
+const LB={waiting:'KUTISH',reading:'SAVOL O‘QILMOQDA',timer:'TAYMER',buzzed:'JAVOB BERISH',done:'YOPILDI',ended:'TUGADI'};
+const F=[['values','Ball ketma-ketligi (vergul bilan)','t'],['timerSec','Birinchi taymer (s)','n'],['retimerSec','Xatodan keyingi taymer (s)','n'],['answerSec','Javobni boshlash vaqti (s, 0=o‘chiq)','n'],['maxAttempts','Urinishlar soni','n'],['penaltyPct','Xato uchun jarima (% ball)','n'],['autoNextDelay','Avto o‘tish kechikishi (s)','n'],['maxPlayers','Maks. o‘yinchilar','n'],['earlyBuzz','Savol o‘qilayotganda bosish mumkin','b'],['reopenAfterWrong','Xatodan keyin taymer qayta boshlansin','b'],['autoNext','Hech kim bosmasa avto keyingi savol','b'],['soundHost','Taymer ovozi (boshlovchi)','b'],['soundPlayers','O‘yinchi ovozi','b'],['vibrate','Vibratsiya','b']];
+let SEC=[];socket.on('hostSecret',x=>{SEC=x.players;try{if(S)localStorage.setItem('zk-snap',JSON.stringify({...S,players:SEC}))}catch(e){}});
+socket.on('state',s=>{S=s;off=s.now-Date.now();try{localStorage.setItem('zk-snap',JSON.stringify({...s,players:SEC}))}catch(e){}draw()});
+const wl=()=>{try{navigator.wakeLock&&navigator.wakeLock.request('screen').catch(()=>{})}catch(e){}};document.addEventListener('click',wl,{once:true});document.addEventListener('visibilitychange',()=>document.visibilityState==='visible'&&wl());
+function draw(){const s=S;if(!s)return;$('rc').textContent=s.code;$('val').textContent=s.value;$('st').textContent=LB[s.state];$('st').className='pill p-'+s.state;
+ $('win').innerHTML=s.winner?'⚡ '+esc(s.winner.name)+' <span class="gold">'+s.reactionMs+' ms</span>':s.flash?(s.flash.none?'Hech kim':(s.flash.correct?'✔ ':'✘ ')+esc(s.flash.name)+' '+(s.flash.delta>0?'+':'')+s.flash.delta):'';
+ $('waitp').hidden=s.state!=='waiting';$('big').textContent=s.code;$('url').textContent=location.origin+'/join/'+s.code;$('qr').hidden=false;$('qr').src='/qr/'+s.code;
+ $('undo').disabled=!s.canUndo;$('tm').textContent='TAYMER '+s.settings.timerSec+' s';
+ const sc=Object.entries(s.scores).sort((a,b)=>b[1].pts-a[1].pts);NM=sc.map(x=>x[0]);
+ $('t_score').innerHTML='<table><tr><th>#</th><th>Ism</th><th>Ball</th><th>✔</th><th>✘</th><th></th></tr>'+sc.map(([n,v],i)=>`<tr><td>${i+1}</td><td>${esc(n)}</td><td class="gold"><b>${v.pts}</b></td><td>${v.ok}</td><td>${v.bad}</td><td><button class="btn mini" onclick="adj(${i})">±</button><button class="btn mini" onclick="ren(${i})">✎</button></td></tr>`).join('')+'</table>';
+ $('t_pl').innerHTML='<table>'+(s.players.map(p=>`<tr><td>${p.online?'🟢':'⚪'} ${esc(p.name)}</td><td><button class="btn mini" onclick="E('host:kick','${p.id}')">Chiqarish</button></td></tr>`).join('')||'<tr><td class="mut">Hali hech kim kirmadi</td></tr>')+'</table>';
+ $('t_his').innerHTML='<table><tr><th>Q</th><th>Ism</th><th>Natija</th><th>ms</th></tr>'+[...s.history].reverse().map(h=>`<tr><td>${h.q}</td><td>${esc(h.name)}</td><td>${h.correct?'✔ +':'✘ '}${h.delta}</td><td>${h.ms}</td></tr>`).join('')+'</table>';
+ const el=$('sf');if(!el.dataset.b){el.dataset.b=1;el.innerHTML=F.map(([k,l,t])=>`<label>${l}</label><input id="s_${k}" ${t==='b'?'type="checkbox"':t==='n'?'type="number" min="0"':''} onchange="E('host:settings',{${k}:this.${t==='b'?'checked':'value'}})">`).join('')}
+ F.forEach(([k,,t])=>{const i=$('s_'+k);if(document.activeElement!==i){if(t==='b')i.checked=s.settings[k];else i.value=s.settings[k]}});drawQ()}
+function tab(t){['score','pl','set','his'].forEach(x=>$('t_'+x).hidden=x!==t)}
+function adj(i){const v=prompt(NM[i]+': ballga qo‘shish (manfiy — ayirish)','10');if(v!==null)E('host:adjust',{name:NM[i],delta:+v})}
+function ren(i){const v=prompt('Yangi ism',NM[i]);if(v)E('host:rename',{from:NM[i],to:v})}
+setInterval(()=>{if(!S)return;const now=Date.now()+off;let t='';
+ if(S.state==='timer'){const r=(S.deadline-now)/1000,sec=Math.ceil(r);t=Math.max(0,sec)+' s';if(S.settings.soundHost&&sec!==lastSec){lastSec=sec;sec>0?beep(1200,.06):beep(300,.7)}}
+ else{lastSec=-1;if(S.state==='buzzed'&&S.answerDeadline)t='⏱ '+Math.max(0,Math.ceil((S.answerDeadline-now)/1000))}
+ $('cd').textContent=t},100);
+</script></body></html>
