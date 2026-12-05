@@ -16,6 +16,7 @@ const PRESETS = {
 const games = {}, fails = {};
 app.set('trust proxy', true);
 app.get('/health', (q, r) => r.send('ok'));
+require('./breyn')(app, io, __dirname);
 app.get('/join/:code', (q, r) => r.redirect('/?code=' + encodeURIComponent(q.params.code)));
 app.get('/qr/:code', async (q, r) => {
   try { const QR = require('qrcode'); r.type('svg').send(await QR.toString(location(q) + '/join/' + q.params.code, { type: 'svg', margin: 1 })); }
