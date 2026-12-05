@@ -45,7 +45,11 @@
    <button class="btn gold" onclick="E('host:next')">KEYINGI ▶</button><button class="btn" id="undo" onclick="E('host:undo')">↶ Bekor</button><button class="btn" onclick="E('host:reset')">Savolni qayta</button></div>
   <div class="tabs"><button class="btn mini" onclick="tab('score')">Natija</button><button class="btn mini" onclick="tab('pl')">O‘yinchilar</button><button class="btn mini" onclick="tab('set')">Sozlamalar</button><button class="btn mini" onclick="tab('his')">Tarix</button></div>
   <div id="t_score"></div><div id="t_pl" hidden></div><div id="t_his" hidden></div>
-  <div id="t_set" hidden><div class="set" id="sf"></div><div class="row" style="margin-top:12px">
+  <div id="t_set" hidden><div class="set" id="sf"></div><div class="card" style="margin-top:12px"><b>Taymer ovozi (shu qurilmada)</b>
+   <div class="row" style="margin-top:8px"><select id="sndType" style="flex:1;min-width:160px"><option value="soft">Yumshoq tik + gong</option><option value="click">Chiq-chiq (soat)</option><option value="clock">Tik-tak</option><option value="drum">Baraban</option><option value="beep">Signal (eski)</option><option value="off">Ovozsiz</option></select>
+   <button class="btn mini" id="sndTest">▶ Sinash</button></div>
+   <div class="row" style="margin-top:8px"><span class="mut">Ovoz balandligi</span><input id="sndVol" type="range" min="5" max="100" style="flex:1;width:auto"></div></div>
+   <div class="row" style="margin-top:12px">
    <a class="btn mini" id="exp" style="text-decoration:none" href="#">CSV yuklab olish</a>
    <button class="btn mini" onclick="E('host:end')">O‘yinni yakunlash</button>
    <button class="btn mini bad" onclick="confirm('Yangi o‘yin boshlansinmi?')&&(localStorage.removeItem('zk-host'),location.reload())">Yangi o‘yin</button>
@@ -59,6 +63,18 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'
 const AC=()=>ctx=ctx||new (window.AudioContext||window.webkitAudioContext)();
 function beep(f,d){try{const c=AC(),o=c.createOscillator(),g=c.createGain();o.frequency.value=f;o.connect(g);g.connect(c.destination);g.gain.setValueAtTime(.35,c.currentTime);g.gain.exponentialRampToValueAtTime(.001,c.currentTime+d);o.start();o.stop(c.currentTime+d)}catch(e){}}
 document.addEventListener('click',()=>AC(),{once:true});
+const SND=Object.assign({type:'soft',vol:30},JSON.parse(localStorage.getItem('zk-snd')||'{}'));
+function tone(f,d,v,type,when){try{const c=AC(),o=c.createOscillator(),g=c.createGain(),t=c.currentTime+(when||0);o.type=type||'sine';o.frequency.value=f;o.connect(g);g.connect(c.destination);
+ g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(Math.max(.0002,v*SND.vol/100),t+.005);g.gain.exponentialRampToValueAtTime(.0001,t+d);o.start(t);o.stop(t+d+.02)}catch(e){}}
+function click(v,hp){try{const c=AC(),n=c.sampleRate*.03,b=c.createBuffer(1,n,c.sampleRate),d=b.getChannelData(0);for(let i=0;i<n;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/n,3);
+ const s=c.createBufferSource(),f=c.createBiquadFilter(),g=c.createGain();f.type='highpass';f.frequency.value=hp||1500;g.gain.value=v*SND.vol/100*2;s.buffer=b;s.connect(f);f.connect(g);g.connect(c.destination);s.start()}catch(e){}}
+function tickSound(sec){const T=SND.type;if(T==='off')return;
+ if(T==='soft'){sec>0?tone(sec<=3?900:700,.08,.5):(tone(520,.6,.6),tone(390,.6,.6,'sine',.12))}
+ else if(T==='click'){sec>0?click(.6):tone(300,.7,.5,'triangle')}
+ else if(T==='clock'){sec>0?tone(sec%2?1100:760,.05,.6,'triangle'):(tone(660,.15,.6,'triangle'),tone(660,.5,.6,'triangle',.2))}
+ else if(T==='drum'){sec>0?tone(150,.14,.9,'sine'):(tone(110,.5,1,'sine'),tone(80,.7,1,'sine',.05))}
+ else if(T==='beep'){sec>0?tone(1200,.06,.5,'square'):tone(300,.7,.5,'square')}}
+
 function done(r){H=r;localStorage.setItem('zk-host',JSON.stringify(r));$('wiz').hidden=true;$('app').hidden=false;pushVals();
  $('exp').href='/export/'+r.code+'?key='+r.hostKey;$('proj').href='display.html?code='+r.code}
 socket.on('connect',()=>{const sv=JSON.parse(localStorage.getItem('zk-host')||'null');
@@ -100,11 +116,15 @@ function draw(){const s=S;if(!s)return;$('rc').textContent=s.code;$('val').textC
  $('t_his').innerHTML='<table><tr><th>Q</th><th>Ism</th><th>Natija</th><th>ms</th></tr>'+[...s.history].reverse().map(h=>`<tr><td>${h.q}</td><td>${esc(h.name)}</td><td>${h.correct?'✔ +':'✘ '}${h.delta}</td><td>${h.ms}</td></tr>`).join('')+'</table>';
  const el=$('sf');if(!el.dataset.b){el.dataset.b=1;el.innerHTML=F.map(([k,l,t])=>`<label>${l}</label><input id="s_${k}" ${t==='b'?'type="checkbox"':t==='n'?'type="number" min="0"':''} onchange="E('host:settings',{${k}:this.${t==='b'?'checked':'value'}})">`).join('')}
  F.forEach(([k,,t])=>{const i=$('s_'+k);if(document.activeElement!==i){if(t==='b')i.checked=s.settings[k];else i.value=s.settings[k]}});drawQ()}
+$('sndType').value=SND.type;$('sndVol').value=SND.vol;
+const saveSnd=()=>localStorage.setItem('zk-snd',JSON.stringify(SND));
+$('sndType').onchange=e=>{SND.type=e.target.value;saveSnd()};$('sndVol').oninput=e=>{SND.vol=+e.target.value;saveSnd()};
+$('sndTest').onclick=()=>{AC();[3,2,1,0].forEach((n,i)=>setTimeout(()=>tickSound(n),i*800))};
 function tab(t){['score','pl','set','his'].forEach(x=>$('t_'+x).hidden=x!==t)}
 function adj(i){const v=prompt(NM[i]+': ballga qo‘shish (manfiy — ayirish)','10');if(v!==null)E('host:adjust',{name:NM[i],delta:+v})}
 function ren(i){const v=prompt('Yangi ism',NM[i]);if(v)E('host:rename',{from:NM[i],to:v})}
 setInterval(()=>{if(!S)return;const now=Date.now()+off;let t='';
- if(S.state==='timer'){const r=(S.deadline-now)/1000,sec=Math.ceil(r);t=Math.max(0,sec)+' s';if(S.settings.soundHost&&sec!==lastSec){lastSec=sec;sec>0?beep(1200,.06):beep(300,.7)}}
+ if(S.state==='timer'){const r=(S.deadline-now)/1000,sec=Math.ceil(r);t=Math.max(0,sec)+' s';if(S.settings.soundHost&&sec!==lastSec){lastSec=sec;tickSound(sec)}}
  else{lastSec=-1;if(S.state==='buzzed'&&S.answerDeadline)t='⏱ '+Math.max(0,Math.ceil((S.answerDeadline-now)/1000))}
  $('cd').textContent=t},100);
 </script></body></html>
