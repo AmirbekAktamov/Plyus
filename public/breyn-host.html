@@ -12,10 +12,8 @@ label.chk{flex-direction:row;align-items:center}.grid{display:grid;grid-template
  <h1><span class="gold">PLYUS</span> · Breyn-ring</h1>
  <div class="card grid">
   <label>O‘yin nomi<input id="gn" value="Breyn-ring" maxlength="60"></label>
-  <label>Jamoalar soni<select id="tc"><option value="2">2 (qizil, yashil)</option><option value="3">3 (qizil, yashil, ko‘k)</option></select></label>
-  <label>1-jamoa nomi<input id="n0" placeholder="Qizil jamoa" maxlength="24"></label>
-  <label>2-jamoa nomi<input id="n1" placeholder="Yashil jamoa" maxlength="24"></label>
-  <label>3-jamoa nomi<input id="n2" placeholder="Ko‘k jamoa" maxlength="24"></label></div>
+  <label>Jamoalar soni<select id="tc"><option>2</option><option>3</option><option>4</option><option>5</option></select></label>
+  <div id="names" style="display:contents"></div></div>
  <div class="card grid" id="wset"></div>
  <button class="btn gold" id="create">XONA YARATISH</button><a href="host.html" class="mut">← Boshqa formatlar</a></div>
 <div id="app" hidden>
@@ -24,6 +22,7 @@ label.chk{flex-direction:row;align-items:center}.grid{display:grid;grid-template
   <img id="qr" alt="QR kod" style="width:170px;background:#fff;border-radius:8px;margin:8px"><div><button class="btn gold" data-e="host:start">▶ O‘YINNI BOSHLASH</button></div></div>
  <div class="scores" id="scores"></div>
  <div class="row" id="adj"></div>
+ <button class="btn" id="add">+ Jamoa qo‘shish</button>
  <div class="timer" id="timer"></div><div id="status"></div>
  <div class="acts"><button class="btn gold" id="time" data-e="host:time">⏱ VAQT!</button>
   <button class="btn ok" id="yes">✔ TO‘G‘RI</button><button class="btn bad" id="no">✘ NOTO‘G‘RI</button>
@@ -54,6 +53,9 @@ const form = p => FIELDS.map(([k, label, opts, d]) => opts
   ? `<label>${label}<select id="${p}${k}">${opts.map(([v, t]) => `<option value="${v}" ${v === d ? 'selected' : ''}>${t}</option>`).join('')}</select></label>`
   : `<label class="chk"><input type="checkbox" id="${p}${k}" ${d ? 'checked' : ''}> ${label}</label>`).join('');
 const read = p => Object.fromEntries(FIELDS.map(([k, , o]) => [k, o ? (k === 'afterWrong' ? $(p + k).value : +$(p + k).value) : $(p + k).checked]));
+const NAMES = ['Qizil', 'Yashil', 'Ko‘k', 'Sariq', 'Binafsha'];
+$('names').innerHTML = NAMES.map((n, i) => `<label ${i > 1 ? 'hidden' : ''}>${i + 1}-jamoa nomi<input id="n${i}" placeholder="${n} jamoa" maxlength="24"></label>`).join('');
+$('tc').onchange = () => [...$('names').children].forEach((l, i) => l.hidden = i >= +$('tc').value);
 $('wset').innerHTML = form('w_'); $('set').innerHTML = form('s_');
 $('set').onchange = () => socket.emit('host:settings', read('s_'));
 
@@ -73,7 +75,7 @@ socket.on('connect', () => {
 });
 $('create').onclick = () => {
   audio();
-  socket.emit('host:create', { name: $('gn').value, teamCount: +$('tc').value, teamNames: [0, 1, 2].map(i => $('n' + i).value), settings: read('w_') }, open_);
+  socket.emit('host:create', { name: $('gn').value, teamCount: +$('tc').value, teamNames: [0, 1, 2, 3, 4].map(i => $('n' + i).value), settings: read('w_') }, open_);
 };
 const keep = () => S && store.set('bz-snap', { snap: S, players });
 socket.on('secret', p => { players = p; keep(); });
@@ -87,7 +89,14 @@ $('yes').onclick = () => socket.emit('host:judge', { ok: true });
 $('no').onclick = () => socket.emit('host:judge', { ok: false });
 $('end').onclick = () => confirm('O‘yin yakunlansinmi?') && socket.emit('host:end');
 $('fresh').onclick = () => { if (confirm('Yangi o‘yin boshlansinmi?')) { store.del('bz-host'); location.reload(); } };
-$('adj').onclick = e => { const b = e.target.closest('[data-t]'); if (b) socket.emit('host:adjust', { team: b.dataset.t, delta: +b.dataset.d }); };
+$('add').onclick = () => socket.emit('host:addTeam');
+$('adj').onclick = e => {
+  const b = e.target.closest('[data-t]'); if (!b) return;
+  const team = b.dataset.t, t = teamOf(S, team);
+  if (b.dataset.a === 'ren') { const name = prompt('Jamoa nomi', t.name); if (name) socket.emit('host:renameTeam', { team, name }); }
+  else if (b.dataset.a === 'del') { if (confirm(t.name + ' o‘chirilsinmi?')) socket.emit('host:removeTeam', { team }); }
+  else socket.emit('host:adjust', { team, delta: +b.dataset.d });
+};
 $('pl').onclick = e => {
   const b = e.target.closest('[data-u]'); if (!b) return;
   if (b.dataset.a === 'kick' && !confirm('Chiqarilsinmi?')) return;
@@ -98,8 +107,9 @@ function draw() {
   $('rc').textContent = s.code; $('qn').textContent = st === 'waiting' ? s.gname : 'Savol ' + s.q + ' · ' + s.value + ' ochko';
   $('lobby').hidden = st !== 'waiting';
   $('scores').innerHTML = scoreCards(s);
-  $('adj').innerHTML = s.teams.map(t => `<div class="grow" style="text-align:center"><button class="btn mini" data-t="${t.id}" data-d="-1">−1</button> <button class="btn mini" data-t="${t.id}" data-d="1">+1</button></div>`).join('');
+  $('adj').innerHTML = s.teams.map(t => `<div class="grow card" style="text-align:center;padding:8px"><div>${esc(t.name)}</div><button class="btn mini" data-t="${t.id}" data-d="-1">−1</button> <button class="btn mini" data-t="${t.id}" data-d="1">+1</button> <button class="btn mini" data-t="${t.id}" data-a="ren">✎</button>${s.teams.length > 2 && !s.players.some(p => p.team === t.id) ? ` <button class="btn mini" data-t="${t.id}" data-a="del">🗑</button>` : ''}</div>`).join('');
   $('status').textContent = statusText(s);
+  $('add').hidden = s.teams.length >= 5 || st === 'ended';
   $('time').disabled = st !== 'reading'; $('yes').disabled = $('no').disabled = st !== 'buzzed';
   $('next').disabled = st === 'waiting' || st === 'ended'; $('undo').disabled = !s.canUndo;
   $('replay').disabled = !['reading', 'running', 'buzzed'].includes(st); $('end').disabled = st === 'ended';
@@ -143,4 +153,4 @@ function drawQ() {
 }
 $('ansb').onclick = () => { showAns = !showAns; drawQ(); };
 setInterval(() => drawTimer($('timer'), S, 'digital', $('snd').checked), 100);
-</script></body></html>
+</script><script src="menu.js"></script></body></html>

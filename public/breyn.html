@@ -11,7 +11,7 @@
  <input id="code" placeholder="XONA KODI" maxlength="6" autocomplete="off" style="text-transform:uppercase;text-align:center;font-size:26px;letter-spacing:.25em">
  <input id="name" placeholder="Ism va familiya" maxlength="24">
  <div class="mut">Jamoangizni tanlang:</div><div class="row" id="teams"></div>
- <button class="btn gold" id="go">KIRISH</button><div id="err" style="color:var(--red)"></div><a href="/" class="mut">← Bosh sahifa</a></div>
+ <button class="btn gold" id="go">KIRISH</button><div id="err" style="color:var(--red)"></div></div>
 <div id="game" hidden>
  <div class="row"><b id="me" class="grow"></b><span class="mut" id="net"></span><button class="btn mini" id="exit">Chiqish</button></div>
  <div class="row"><span class="grow" id="qn"></span><select id="kind" style="width:auto;padding:6px"><option value="digital">Raqamli</option><option value="ring">Aylana</option><option value="bar">Chiziq</option></select></div>
@@ -26,12 +26,13 @@ $('code').value = (new URLSearchParams(location.search).get('code') || saved?.co
 $('name').value = new URLSearchParams(location.search).get('name') || saved?.name || '';
 $('kind').value = store.get('bz-timer') || 'digital'; $('kind').onchange = e => store.set('bz-timer', e.target.value);
 
+const teamButtons = teams => $('teams').innerHTML = teams.map(t => `<button class="btn grow team ${t.id} ${team === t.id ? 'sel' : ''}" data-t="${t.id}">${esc(t.name)}</button>`).join('');
 function lookup() {
   const code = $('code').value.trim().toUpperCase(); $('err').textContent = '';
   if (code.length !== 6) { $('teams').innerHTML = ''; return; }
   socket.emit('watch', { code }, r => {
     if (r.error) { $('teams').innerHTML = ''; $('err').textContent = r.error; return; }
-    $('teams').innerHTML = r.teams.map(t => `<button class="btn grow team ${t.id} ${team === t.id ? 'sel' : ''}" data-t="${t.id}">${esc(t.name)}</button>`).join('');
+    teamButtons(r.teams);
   });
 }
 $('code').oninput = lookup;
@@ -52,7 +53,8 @@ socket.on('connect', () => {
   if (old?.pid && old.code === $('code').value) join(true); else lookup();
 });
 const home = () => { store.del('bz-player'); location.href = '/'; };
-$('exit').onclick = () => { if (!confirm('O‘yindan chiqasizmi?')) return; socket.emit('player:leave', {}, home); setTimeout(home, 1500); };
+const leave = () => { if (me && !confirm('O‘yindan chiqasizmi?')) return; socket.emit('player:leave', {}, home); setTimeout(home, 1500); };
+$('exit').onclick = leave; window.leaveHook = leave;
 socket.on('kicked', () => { store.del('bz-player'); location.href = '/breyn.html'; });
 
 $('buzz').addEventListener('pointerdown', e => {
@@ -60,7 +62,7 @@ $('buzz').addEventListener('pointerdown', e => {
   vibrate(200); socket.emit('buzz');
 });
 socket.on('state', s => {
-  offset = s.now - Date.now(); const prev = S; S = s; if (!me) return;
+  offset = s.now - Date.now(); const prev = S; S = s; if (!me) { if (s.code === $('code').value.trim().toUpperCase()) teamButtons(s.teams); return; }
   const ev = soundFor(prev, s);
   if (ev === 'start') { vibrate([250, 100, 250]); flashScreen(); }
   const mine = (s.winner?.team || s.flash?.team) === me.team;
@@ -89,4 +91,4 @@ setInterval(() => {
   socket.emit('latency', {}, () => { const ms = Date.now() - t; $('net').textContent = '● ' + ms + ' ms'; socket.emit('ping:report', { ms }); });
 }, 4000);
 socket.on('disconnect', () => $('net').textContent = '○ uzilgan');
-</script></body></html>
+</script><script src="menu.js"></script></body></html>

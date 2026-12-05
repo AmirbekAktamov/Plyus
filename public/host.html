@@ -8,7 +8,9 @@
 .bar{display:flex;gap:6px;align-items:center;padding:6px 10px}
 #qbox{flex:1;overflow:auto;padding:6px 14px;font-size:clamp(16px,3.6vh,32px);line-height:1.35}
 #bot{height:50dvh;overflow:auto;padding:8px 10px}
-#cd{font-size:34px;font-weight:900;min-width:70px}
+#app.noq #top{height:auto}#app.noq #qbox,#app.noq #ans,#app.noq #ansb,#app.noq #ans+*{display:none}#app.noq #top .bar:last-child{display:none}#app.noq #bot{height:auto;flex:1;min-height:0}
+#t_score{font-size:22px}#t_score b{font-size:26px}
+#cd{font-size:56px;font-weight:900;min-width:70px}
 .acts{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:8px 0}.acts .btn{padding:14px 6px;font-size:15px}
 .tabs{display:flex;gap:6px;margin:6px 0}.set{display:grid;grid-template-columns:1fr 90px;gap:8px;align-items:center}
 </style></head><body>
@@ -31,6 +33,7 @@
  <div id="top"><div class="bar"><span id="topic" class="mut grow"></span>
   <button id="val" class="btn gold mini" style="font-size:20px" onclick="E('host:value')">10</button><span id="qi"></span>
   <button class="btn mini" onclick="E('host:prev')">◀</button><button class="btn mini" onclick="E('host:next')">▶</button>
+  <button class="btn mini" id="qtog" type="button">📄 Yopish</button>
   <label class="btn mini">📂<input type="file" id="file" hidden multiple accept=".pdf,.txt,.md,image/*"></label></div>
   <div id="qbox"></div>
   <div class="bar"><button class="btn mini" id="ansb">Javobni ko‘rsat</button><span id="ans" class="gold"></span></div></div>
@@ -43,8 +46,8 @@
   <div class="acts"><button class="btn blue" id="tm" onclick="E('host:timer')">TAYMER</button>
    <button class="btn ok" onclick="E('host:judge',true)">✔ TO‘G‘RI</button><button class="btn bad" onclick="E('host:judge',false)">✘ NOTO‘G‘RI</button>
    <button class="btn gold" onclick="E('host:next')">KEYINGI ▶</button><button class="btn" id="undo" onclick="E('host:undo')">↶ Bekor</button><button class="btn" onclick="E('host:reset')">Savolni qayta</button></div>
-  <div class="tabs"><button class="btn mini" onclick="tab('score')">Natija</button><button class="btn mini" onclick="tab('pl')">O‘yinchilar</button><button class="btn mini" onclick="tab('set')">Sozlamalar</button><button class="btn mini" onclick="tab('his')">Tarix</button></div>
-  <div id="t_score"></div><div id="t_pl" hidden></div><div id="t_his" hidden></div>
+  <div class="tabs"><button class="btn mini" onclick="tab('score')">Natija</button><button class="btn mini" onclick="tab('pl')">O‘yinchilar</button><button class="btn mini" onclick="tab('set')">Sozlamalar</button><button class="btn mini" onclick="tab('all')">Umumiy natija</button><button class="btn mini" onclick="tab('his')">Tarix</button></div>
+  <div id="t_score"></div><div id="t_all" hidden></div><div id="t_pl" hidden></div><div id="t_his" hidden></div>
   <div id="t_set" hidden><div class="set" id="sf"></div><div class="card" style="margin-top:12px"><b>Taymer ovozi (shu qurilmada)</b>
    <div class="row" style="margin-top:8px"><select id="sndType" style="flex:1;min-width:160px"><option value="soft">Yumshoq tik + gong</option><option value="click">Chiq-chiq (soat)</option><option value="clock">Tik-tak</option><option value="drum">Baraban</option><option value="beep">Signal (eski)</option><option value="off">Ovozsiz</option></select>
    <button class="btn mini" id="sndTest">▶ Sinash</button></div>
@@ -55,7 +58,7 @@
    <button class="btn mini bad" onclick="confirm('Yangi o‘yin boshlansinmi?')&&(localStorage.removeItem('zk-host'),location.reload())">Yangi o‘yin</button>
    <a class="btn mini" id="proj" style="text-decoration:none" target="_blank">Proyektor ekrani</a></div><div id="msg" class="mut" style="margin-top:8px"></div></div>
  </div></div>
-<script src="parse.js"></script><script src="/socket.io/socket.io.js"></script>
+<script src="shax-common.js"></script><script src="parse.js"></script><script src="/socket.io/socket.io.js"></script>
 <script>
 const $=id=>document.getElementById(id),socket=io(),E=(e,d)=>socket.emit(e,d);
 let S=null,Q=JSON.parse(localStorage.getItem('zk-qs')||'[]'),off=0,ctx,lastSec=-1,showAns=false,rk='',NM=[],ver=0,H=null;
@@ -63,9 +66,9 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'
 const AC=()=>ctx=ctx||new (window.AudioContext||window.webkitAudioContext)();
 function beep(f,d){try{const c=AC(),o=c.createOscillator(),g=c.createGain();o.frequency.value=f;o.connect(g);g.connect(c.destination);g.gain.setValueAtTime(.35,c.currentTime);g.gain.exponentialRampToValueAtTime(.001,c.currentTime+d);o.start();o.stop(c.currentTime+d)}catch(e){}}
 document.addEventListener('click',()=>AC(),{once:true});
-const SND=Object.assign({type:'soft',vol:30},JSON.parse(localStorage.getItem('zk-snd')||'{}'));
-function tone(f,d,v,type,when){try{const c=AC(),o=c.createOscillator(),g=c.createGain(),t=c.currentTime+(when||0);o.type=type||'sine';o.frequency.value=f;o.connect(g);g.connect(c.destination);
- g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(Math.max(.0002,v*SND.vol/100),t+.005);g.gain.exponentialRampToValueAtTime(.0001,t+d);o.start(t);o.stop(t+d+.02)}catch(e){}}
+const SND=Object.assign({type:'beep',vol:100},JSON.parse(localStorage.getItem('zk-snd2')||'{}'));
+function tone(f,d,v,type,when){try{const c=zkAudio(),o=c.createOscillator(),g=c.createGain(),t=c.currentTime+(when||0);o.type=type||'sine';o.frequency.value=f;o.connect(g);g.connect(zkBus);
+ g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(Math.max(.0002,Math.min(1,v*1.8)*SND.vol/100),t+.005);g.gain.setValueAtTime(Math.max(.0002,Math.min(1,v*1.8)*SND.vol/100),t+d*.6);g.gain.exponentialRampToValueAtTime(.0001,t+d);o.start(t);o.stop(t+d+.02)}catch(e){}}
 function click(v,hp){try{const c=AC(),n=c.sampleRate*.03,b=c.createBuffer(1,n,c.sampleRate),d=b.getChannelData(0);for(let i=0;i<n;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/n,3);
  const s=c.createBufferSource(),f=c.createBiquadFilter(),g=c.createGain();f.type='highpass';f.frequency.value=hp||1500;g.gain.value=v*SND.vol/100*2;s.buffer=b;s.connect(f);f.connect(g);g.connect(c.destination);s.start()}catch(e){}}
 function tickSound(sec){const T=SND.type;if(T==='off')return;
@@ -92,6 +95,8 @@ $('file').onchange=async e=>{const items=[];$('msg').textContent='Yuklanmoqda…
  catch(x){alert('Xato: '+x.message)}
  if(items.length){Q=items;localStorage.setItem('zk-qs',JSON.stringify(Q.filter(x=>x.text)));pushVals();ver++;rk='';draw();$('msg').textContent=Q.length+' ta savol/sahifa yuklandi'}
  else $('msg').textContent='Savol topilmadi (format: "10. savol… Javob: …")'};
+const setQ=closed=>{$('app').classList.toggle('noq',closed);$('qtog').textContent=closed?'📄 Savol oynasi':'📄 Yopish';localStorage.setItem('zk-noq',closed?'1':'')};
+$('qtog').onclick=()=>setQ(!$('app').classList.contains('noq'));setQ(!!localStorage.getItem('zk-noq'));
 $('ansb').onclick=()=>{showAns=!showAns;rk='';drawQ()};
 async function drawQ(){if(!S)return;const k=S.q+'|'+Q.length+'|'+showAns+'|'+ver;if(k===rk)return;rk=k;const it=Q[S.q-1],box=$('qbox');
  $('qi').textContent=S.q+(Q.length?'/'+Q.length:'');$('topic').textContent=it?.topic||'';$('ansb').textContent=showAns?'Javobni yashir':'Javobni ko‘rsat';
@@ -104,7 +109,7 @@ async function drawQ(){if(!S)return;const k=S.q+'|'+Q.length+'|'+showAns+'|'+ver
 const LB={waiting:'KUTISH',reading:'SAVOL O‘QILMOQDA',timer:'TAYMER',buzzed:'JAVOB BERISH',done:'YOPILDI',ended:'TUGADI'};
 const F=[['values','Ball ketma-ketligi (vergul bilan)','t'],['timerSec','Birinchi taymer (s)','n'],['retimerSec','Xatodan keyingi taymer (s)','n'],['answerSec','Javobni boshlash vaqti (s, 0=o‘chiq)','n'],['maxAttempts','Urinishlar soni','n'],['penaltyPct','Xato uchun jarima (% ball)','n'],['autoNextDelay','Avto o‘tish kechikishi (s)','n'],['maxPlayers','Maks. o‘yinchilar','n'],['earlyBuzz','Savol o‘qilayotganda bosish mumkin','b'],['reopenAfterWrong','Xatodan keyin taymer qayta boshlansin','b'],['autoNext','Hech kim bosmasa avto keyingi savol','b'],['soundHost','Taymer ovozi (boshlovchi)','b'],['soundPlayers','O‘yinchi ovozi','b'],['vibrate','Vibratsiya','b']];
 let SEC=[];socket.on('hostSecret',x=>{SEC=x.players;try{if(S)localStorage.setItem('zk-snap',JSON.stringify({...S,players:SEC}))}catch(e){}});
-socket.on('state',s=>{S=s;off=s.now-Date.now();try{localStorage.setItem('zk-snap',JSON.stringify({...s,players:SEC}))}catch(e){}draw()});
+socket.on('state',s=>{if(S&&S.state==='timer'&&s.state==='done'&&s.flash?.none&&s.settings.soundHost)tickSound(0);S=s;off=s.now-Date.now();try{localStorage.setItem('zk-snap',JSON.stringify({...s,players:SEC}))}catch(e){}draw()});
 const wl=()=>{try{navigator.wakeLock&&navigator.wakeLock.request('screen').catch(()=>{})}catch(e){}};document.addEventListener('click',wl,{once:true});document.addEventListener('visibilitychange',()=>document.visibilityState==='visible'&&wl());
 function draw(){const s=S;if(!s)return;$('rc').textContent=s.code;$('val').textContent=s.value;$('st').textContent=LB[s.state];$('st').className='pill p-'+s.state;
  $('win').innerHTML=s.winner?'⚡ '+esc(s.winner.name)+' <span class="gold">'+s.reactionMs+' ms</span>':s.flash?(s.flash.none?'Hech kim':(s.flash.correct?'✔ ':'✘ ')+esc(s.flash.name)+' '+(s.flash.delta>0?'+':'')+s.flash.delta):'';
@@ -113,18 +118,19 @@ function draw(){const s=S;if(!s)return;$('rc').textContent=s.code;$('val').textC
  const sc=Object.entries(s.scores).sort((a,b)=>b[1].pts-a[1].pts);NM=sc.map(x=>x[0]);
  $('t_score').innerHTML='<table><tr><th>#</th><th>Ism</th><th>Ball</th><th>✔</th><th>✘</th><th></th></tr>'+sc.map(([n,v],i)=>`<tr><td>${i+1}</td><td>${esc(n)}</td><td class="gold"><b>${v.pts}</b></td><td>${v.ok}</td><td>${v.bad}</td><td><button class="btn mini" onclick="adj(${i})">±</button><button class="btn mini" onclick="ren(${i})">✎</button></td></tr>`).join('')+'</table>';
  $('t_pl').innerHTML='<table>'+(s.players.map(p=>`<tr><td>${p.online?'🟢':'⚪'} ${esc(p.name)}</td><td><button class="btn mini" onclick="E('host:kick','${p.id}')">Chiqarish</button></td></tr>`).join('')||'<tr><td class="mut">Hali hech kim kirmadi</td></tr>')+'</table>';
- $('t_his').innerHTML='<table><tr><th>Q</th><th>Ism</th><th>Natija</th><th>ms</th></tr>'+[...s.history].reverse().map(h=>`<tr><td>${h.q}</td><td>${esc(h.name)}</td><td>${h.correct?'✔ +':'✘ '}${h.delta}</td><td>${h.ms}</td></tr>`).join('')+'</table>';
+ $('t_his').innerHTML='<table><tr><th>Q</th><th>Ism</th><th>Natija</th><th>ms</th></tr>'+[...s.history].reverse().map(h=>`<tr><td>${h.q}</td><td>${esc(h.name)}</td><td>${h.adj?'± ':h.correct?'✔ ':'✘ '}${h.delta>0?'+':''}${h.delta}</td><td>${h.ms??'—'}</td></tr>`).join('')+'</table>';
+ $('t_all').innerHTML=scoreGrid(s);
  const el=$('sf');if(!el.dataset.b){el.dataset.b=1;el.innerHTML=F.map(([k,l,t])=>`<label>${l}</label><input id="s_${k}" ${t==='b'?'type="checkbox"':t==='n'?'type="number" min="0"':''} onchange="E('host:settings',{${k}:this.${t==='b'?'checked':'value'}})">`).join('')}
  F.forEach(([k,,t])=>{const i=$('s_'+k);if(document.activeElement!==i){if(t==='b')i.checked=s.settings[k];else i.value=s.settings[k]}});drawQ()}
 $('sndType').value=SND.type;$('sndVol').value=SND.vol;
-const saveSnd=()=>localStorage.setItem('zk-snd',JSON.stringify(SND));
+const saveSnd=()=>localStorage.setItem('zk-snd2',JSON.stringify(SND));
 $('sndType').onchange=e=>{SND.type=e.target.value;saveSnd()};$('sndVol').oninput=e=>{SND.vol=+e.target.value;saveSnd()};
 $('sndTest').onclick=()=>{AC();[3,2,1,0].forEach((n,i)=>setTimeout(()=>tickSound(n),i*800))};
-function tab(t){['score','pl','set','his'].forEach(x=>$('t_'+x).hidden=x!==t)}
+function tab(t){['score','all','pl','set','his'].forEach(x=>$('t_'+x).hidden=x!==t)}
 function adj(i){const v=prompt(NM[i]+': ballga qo‘shish (manfiy — ayirish)','10');if(v!==null)E('host:adjust',{name:NM[i],delta:+v})}
 function ren(i){const v=prompt('Yangi ism',NM[i]);if(v)E('host:rename',{from:NM[i],to:v})}
 setInterval(()=>{if(!S)return;const now=Date.now()+off;let t='';
- if(S.state==='timer'){const r=(S.deadline-now)/1000,sec=Math.ceil(r);t=Math.max(0,sec)+' s';if(S.settings.soundHost&&sec!==lastSec){lastSec=sec;tickSound(sec)}}
+ if(S.state==='timer'){const r=(S.deadline-now)/1000,sec=Math.ceil(r);t=Math.max(0,sec)+' s';if(sec!==lastSec){lastSec=sec;if(S.settings.soundHost)tickSound(Math.max(0,sec));if(S.settings.vibrate&&sec<=5)zkVibrate(sec>0?100:600)}}
  else{lastSec=-1;if(S.state==='buzzed'&&S.answerDeadline)t='⏱ '+Math.max(0,Math.ceil((S.answerDeadline-now)/1000))}
  $('cd').textContent=t},100);
-</script></body></html>
+</script><script src="menu.js"></script></body></html>
