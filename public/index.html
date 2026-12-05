@@ -18,12 +18,14 @@ body{display:flex;flex-direction:column}
  <input id="code" placeholder="XONA KODI" maxlength="6" autocomplete="off"><input id="name" placeholder="Ism va familiya" maxlength="24">
  <button class="btn gold" id="go">KIRISH</button><div id="err" style="color:var(--red)"></div><a href="host.html" class="mut" style="font-size:14px">Boshlovchi sifatida kirish →</a></div>
 <div id="wait"><h2 id="wg"></h2><div class="mut" id="wf"></div><div style="font-size:40px;letter-spacing:.2em" class="gold" id="wc"></div>
- <p>Boshlovchi o‘yinni boshlashini kuting…</p><div id="wp" class="mut"></div></div>
-<div id="game"><div id="top"><span id="me"></span><span id="qn"></span></div><div id="status"></div>
+ <p>Boshlovchi o‘yinni boshlashini kuting…</p><div id="wp" class="mut"></div><button class="btn" id="exit1" style="margin-top:16px">Chiqish</button></div>
+<div id="game"><div id="top"><span id="me"></span><span id="qn"></span><button class="btn mini" id="exit2">Chiqish</button></div><div id="status"></div>
  <button id="buzz" disabled>PLYUS</button><div class="card" id="board"></div></div>
 <div class="mut" id="net" style="position:fixed;top:4px;right:8px;font-size:11px"></div>
 <script src="/socket.io/socket.io.js"></script>
 <script>
+function leaveGame(){if(!confirm('O‘yindan chiqasizmi?'))return;socket.emit('player:leave',()=>{localStorage.removeItem('zk-player');location.href='/'});setTimeout(()=>{localStorage.removeItem('zk-player');location.href='/'},1500)}
+window.addEventListener('DOMContentLoaded',()=>{$('exit1').onclick=leaveGame;$('exit2').onclick=leaveGame});
 const $=id=>document.getElementById(id),socket=io();let me=null,S=null,ctx,off=0;
 const saved=JSON.parse(localStorage.getItem('zk-player')||'null');
 const qc=new URLSearchParams(location.search).get('code');
@@ -38,7 +40,7 @@ $('go').onclick=()=>{wl();ctx=ctx||new (window.AudioContext||window.webkitAudioC
 socket.on('connect',()=>{if(me||(saved?.pid&&saved.code))join(true)});
 socket.on('kicked',()=>{localStorage.removeItem('zk-player');location.reload()});
 setInterval(()=>{const t=Date.now();socket.emit('latency',()=>{$('net').textContent=socket.connected?'● '+(Date.now()-t)+' ms':'○ uzilgan'})},4000);
-function beep(f,d){try{ctx=ctx||new (window.AudioContext||window.webkitAudioContext)();const o=ctx.createOscillator(),g=ctx.createGain();o.frequency.value=f;o.connect(g);g.connect(ctx.destination);g.gain.setValueAtTime(.3,ctx.currentTime);g.gain.exponentialRampToValueAtTime(.001,ctx.currentTime+d);o.start();o.stop(ctx.currentTime+d)}catch(e){}}
+function beep(f,d){try{ctx=ctx||new (window.AudioContext||window.webkitAudioContext)();const o=ctx.createOscillator(),g=ctx.createGain();o.frequency.value=f;o.connect(g);g.connect(ctx.destination);g.gain.setValueAtTime(.12,ctx.currentTime);g.gain.exponentialRampToValueAtTime(.001,ctx.currentTime+d);o.start();o.stop(ctx.currentTime+d)}catch(e){}}
 const b=$('buzz');b.addEventListener('pointerdown',e=>{e.preventDefault();if(!b.disabled){if(S.settings.vibrate&&navigator.vibrate)navigator.vibrate(120);socket.emit('player:buzz')}});
 let prev='';
 socket.on('state',s=>{S=s;off=s.now-Date.now();if(me)draw()});
