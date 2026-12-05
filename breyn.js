@@ -4,7 +4,8 @@ const fs = require('fs'), path = require('path'), crypto = require('crypto');
 module.exports = function (app, io, root) {
   const nsp = io.of('/breyn'), games = {}, fails = {};
   const DIR = path.join(root, 'saves-breyn'); fs.mkdirSync(DIR, { recursive: true });
-  const TEAMS = [{ id: 'red', name: 'Qizil jamoa' }, { id: 'green', name: 'Yashil jamoa' }, { id: 'blue', name: 'Ko‘k jamoa' }];
+  const TEAMS = [{ id: 'red', name: 'Qizil jamoa' }, { id: 'green', name: 'Yashil jamoa' }, { id: 'blue', name: 'Ko‘k jamoa' },
+    { id: 'yellow', name: 'Sariq jamoa' }, { id: 'purple', name: 'Binafsha jamoa' }];
   const DEF = { thinkSec: 20, retrySec: 20, afterWrong: 'new', target: 5, limit: 0, accumulate: true, captainOnly: true };
   const rnd = () => crypto.randomBytes(12).toString('hex');
   const num = (v, min, max, d) => Number.isFinite(+v) ? Math.min(max, Math.max(min, Math.round(+v))) : d;
@@ -62,7 +63,7 @@ module.exports = function (app, io, root) {
 
   const snap = g => {
     const left = g.state === 'running' ? Math.max(1000, g.deadline - Date.now()) : g.left;
-    g.undo.push(JSON.stringify({ state: g.state, q: g.q, carry: g.carry, scores: g.teams.map(t => t.score), locked: g.locked,
+    g.undo.push(JSON.stringify({ state: g.state, q: g.q, carry: g.carry, scores: Object.fromEntries(g.teams.map(t => [t.id, t.score])), locked: g.locked,
       winner: g.winner, champion: g.champion, flash: g.flash, history: g.history, duration: g.duration, left }));
     if (g.undo.length > 60) g.undo.shift();
   };
@@ -82,7 +83,7 @@ module.exports = function (app, io, root) {
   });
 
   function newGame(code, hostKey, o) {
-    const n = num(o.teamCount, 2, 3, 2), names = Array.isArray(o.teamNames) ? o.teamNames : [];
+    const n = num(o.teamCount, 2, TEAMS.length, 2), names = Array.isArray(o.teamNames) ? o.teamNames : [];
     return games[code] = {
       code, hostKey, gname: String(o.name || 'Breyn-ring').slice(0, 60), settings: settingsFrom(o.settings),
       teams: TEAMS.slice(0, n).map((t, i) => ({ id: t.id, name: clean(names[i], t.name), score: 0 })),
@@ -121,7 +122,8 @@ module.exports = function (app, io, root) {
       const s = d.snap;
       if (games[d.code] || !/^[A-Z2-9]{6}$/.test(d.code || '') || typeof d.hostKey !== 'string' || d.hostKey.length < 8 || !s || !Array.isArray(s.teams)) return cb({ error: 1 });
       const g = newGame(d.code, d.hostKey, { name: s.gname, settings: s.settings, teamCount: s.teams.length, teamNames: s.teams.map(t => t.name) });
-      g.teams.forEach((t, i) => t.score = num(s.teams[i]?.score, 0, 999, 0));
+      const kept = s.teams.map(x => TEAMS.find(t => t.id === x?.id) && { id: x.id, name: clean(x.name, 'Jamoa'), score: num(x.score, 0, 999, 0) }).filter(Boolean);
+      if (kept.length >= 2) g.teams = kept.slice(0, TEAMS.length);
       g.q = num(s.q, 1, 999, 1); g.carry = num(s.carry, 0, 99, 0);
       g.history = Array.isArray(s.history) ? s.history.slice(-300) : [];
       g.state = ['waiting', 'done', 'ended'].includes(s.state) ? s.state : 'reading';
@@ -213,13 +215,27 @@ module.exports = function (app, io, root) {
       const raw = g.undo.pop(); if (!raw) return;
       const { scores, left, ...o } = JSON.parse(raw);
       stop(g); Object.assign(g, o, { left });
-      g.teams.forEach((t, i) => t.score = scores[i]);
+      g.teams.forEach(t => t.score = scores[t.id] ?? t.score);
       if (g.state === 'running') run(g, left || g.settings.thinkSec * 1000);
     });
     host('host:adjust', (g, d) => {
       const t = g.teams.find(x => x.id === d.team); if (!t || ![1, -1].includes(d.delta) || t.score + d.delta < 0) return;
       snap(g); t.score += d.delta; g.history.push({ q: g.q, team: t.id, result: 'tuzatish', points: d.delta });
     });
+    host('host:addTeam', g => {
+      const t = TEAMS.find(x => !g.teams.some(y => y.id === x.id));
+      if (t && g.state !== 'ended') g.teams.push({ id: t.id, name: t.name, score: 0 });
+    });
+    // Faqat o'yinchisi yo'q jamoani o'chirish mumkin; kamida 2 jamoa qoladi
+    host('host:removeTeam', (g, d) => {
+      if (g.teams.length <= 2 || g.winner?.team === d.team || g.state === 'ended' || Object.values(g.players).some(p => p.team === d.team)) return;
+      if (!g.teams.some(t => t.id === d.team)) return;
+      g.teams = g.teams.filter(t => t.id !== d.team); delete g.locked[d.team]; delete g.captains[d.team];
+      g.history = g.history.filter(h => h.team !== d.team); g.undo = [];
+      if (g.flash?.team === d.team) g.flash = null;
+      if (g.state === 'running' && g.teams.every(t => g.locked[t.id])) unplayed(g, 'none');
+    });
+    host('host:renameTeam', (g, d) => { const t = g.teams.find(x => x.id === d.team); if (t) t.name = clean(d.name, t.name); });
     host('host:captain', (g, d) => { const p = Object.values(g.players).find(x => x.uid === d.uid); if (p) g.captains[p.team] = p.uid; });
     host('host:kick', (g, d) => {
       const pid = Object.keys(g.players).find(k => g.players[k].uid === d.uid); if (!pid) return;

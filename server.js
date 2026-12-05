@@ -46,7 +46,7 @@ function pub(g) {
   g.touched = Date.now();
   io.to(g.code).emit('state', {
     code: g.code, format: g.format, gname: g.gname, state: g.state, q: g.q, total: g.total, value: value(g), winner: g.winner, reactionMs: g.reactionMs,
-    scores: g.scores, blocked: [...g.blocked], settings: g.settings, history: g.history.slice(-300),
+    scores: g.scores, blocked: [...g.blocked], settings: g.settings, history: g.history.slice(-1000), duration: g.deadline ? g.deadline - g.openedAt : 0,
     deadline: g.deadline, answerDeadline: g.answerDeadline, attempts: g.attempts, flash: g.flash, now: Date.now(),
     canUndo: g.undo.length > 0,
     players: Object.values(g.players).map(p => ({ id: p.uid, name: p.name, online: p.online })),
@@ -120,7 +120,7 @@ io.on('connection', socket => {
     const g = games[code] = { code, hostKey, format: 'shaxsiy', gname: String(snap.gname || '').slice(0, 60), settings, players: {}, scores,
       blocked: new Set(), state: ['waiting', 'done', 'ended'].includes(snap.state) ? snap.state : 'reading', q: Math.max(1, +snap.q || 1), total: +snap.total || 0,
       qValues: [], valueOverride: null, winner: null, reactionMs: null, openedAt: Date.now(), deadline: 0, answerDeadline: 0, attempts: 0,
-      history: Array.isArray(snap.history) ? snap.history.slice(-300) : [], undo: [], flash: null };
+      history: Array.isArray(snap.history) ? snap.history.slice(-1000) : [], undo: [], flash: null };
     for (const p of snap.players || []) if (p && typeof p.id === 'string' && scores[p.name]) g.players[p.id.slice(0, 40)] = { name: p.name, online: false, sid: null, uid: rnd() };
     socket.data.hostKey = hostKey; attach(code, true); cb({ ok: 1 }); pub(g);
   });
@@ -170,7 +170,7 @@ io.on('connection', socket => {
   socket.on('host:reset', H1(g => { snap(g); gotoQ(g, g.q); }));
   socket.on('host:value', H1(g => { const c = cyc(g), v = value(g); g.valueOverride = c[(c.indexOf(v) + 1) % c.length] || 10; }));
   socket.on('host:setValues', H1((g, { values, total }) => { g.qValues = (values || []).map(v => v || null); g.total = total || 0; }));
-  socket.on('host:adjust', H1((g, { name, delta }) => { if (!g.scores[name]) return; snap(g); g.scores[name].pts += +delta || 0; }));
+  socket.on('host:adjust', H1((g, { name, delta }) => { if (!g.scores[name]) return; const d = Math.round(+delta) || 0; if (!d) return; snap(g); g.scores[name].pts += d; g.history.push({ q: g.q, name, correct: d > 0, delta: d, ms: null, adj: true }); }));
   socket.on('host:rename', H1((g, { from, to }) => {
     to = (to || '').trim().slice(0, 24); if (!g.scores[from] || !to || g.scores[to]) return; snap(g);
     g.scores[to] = g.scores[from]; delete g.scores[from];
@@ -204,7 +204,7 @@ app.get('/export/:code', (req, res) => {
   const g = games[req.params.code];
   if (!g || g.hostKey !== req.query.key) return res.status(403).send('Ruxsat yo‘q');
   const rows = [['Oyinchi', 'Ball', 'Togri', 'Notogri'], ...Object.entries(g.scores).sort((a, b) => b[1].pts - a[1].pts).map(([n, s]) => [n, s.pts, s.ok, s.bad]),
-    [], ['Savol', 'Oyinchi', 'Natija', 'Ball', 'ms'], ...g.history.map(h => [h.q, h.name, h.correct ? 'togri' : 'notogri', h.delta, h.ms])];
+    [], ['Savol', 'Oyinchi', 'Natija', 'Ball', 'ms'], ...g.history.map(h => [h.q, h.name, h.adj ? 'tuzatish' : h.correct ? 'togri' : 'notogri', h.delta, h.ms ?? ''])];
   res.set({ 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="natija-' + g.code + '.csv"' });
   res.send('\ufeff' + rows.map(r => r.map(c => '"' + String(c).replace(/"/g, '""') + '"').join(',')).join('\n'));
 });
